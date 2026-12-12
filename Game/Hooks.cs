@@ -1,3 +1,6 @@
+// The game hooks this plugin uses, declared as one feature. SE2Core checks them against the
+// installed game at startup; if an update renamed something, the feature is switched off with a
+// line in the log instead of crashing the game.
 using Keen.Game2.Simulation.WorldObjects.Characters;
 using Keen.VRage.DCS.Scenes;
 using SE2Core;
@@ -17,12 +20,15 @@ namespace StayCrouchedMP.Game;
 [FeatureDeclarations]
 internal static class Hooks
 {
+    // The plugin's only feature. Main.Run(...) runs code only while it is ON.
     public static Feature Main = null!;
 
+    /// <summary>Called once by SE2Core at install time to declare the feature and its hooks.</summary>
     public static void Declare()
     {
         Main = Feature.Define("Stay crouched after a fall", f =>
         {
+            // "Postfix" = our method runs right after the game's method.
             f.Postfix(typeof(CharacterMovementServerComponent), "RequestCrouchToggleInternal", typeof(Hooks), nameof(CrouchTogglePostfix));
             f.Postfix(typeof(Scene), "Tick", typeof(Hooks), nameof(SceneTickPostfix));
         });
@@ -31,13 +37,17 @@ internal static class Hooks
     /// <summary>Engine thread, 1 Hz (called by the plugin's pump).</summary>
     public static void Tick() => Main.Run(() =>
     {
+        // No server means the world was closed (or we are a multiplayer guest): forget everyone.
         if (Sessions.Server == null)
             CrouchKeeper.Reset();
     });
 
+    // After the server handled a crouch key press. "__instance" is the character's movement
+    // component; its Entity is the character itself.
     private static void CrouchTogglePostfix(CharacterMovementServerComponent __instance) =>
         Main.Run(() => CrouchKeeper.OnCrouchToggled(__instance.Entity));
 
+    // After every simulation tick of every scene (CrouchKeeper ignores all but the server's).
     private static void SceneTickPostfix(Scene __instance) =>
         Main.Run(() => CrouchKeeper.OnSceneTick(__instance));
 }
