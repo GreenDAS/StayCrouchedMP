@@ -12,6 +12,9 @@ $repo = $PSScriptRoot
 $name = "StayCrouchedMP"
 $deployDir = Join-Path $repo "bin\Deploy"
 $deployed = Join-Path $deployDir "$name.dll"
+# greensutil, the shared helper plugin: built and deployed by ..\GreensUtil\deploy.cmd, loaded FIRST.
+$greens = (Resolve-Path (Join-Path $repo "..\GreensUtil\bin\Deploy\GreensUtil.dll") -ErrorAction SilentlyContinue).Path
+if (-not $greens) { throw "GreensUtil.dll not found in ..\GreensUtil\bin\Deploy. Run ..\GreensUtil\deploy.cmd first." }
 
 $localProps = Join-Path $repo "Game2Dir.local.props"
 
@@ -52,11 +55,11 @@ Write-Host "Plugin log: $env:APPDATA\SpaceEngineers2\StayCrouchedMP\"
 Write-Host "Game log:   $env:APPDATA\SpaceEngineers2\Temp\Logs\"
 
 if ($NoLaunch) {
-    Write-Host "Not launching. Steam Launch Options alternative:  -plugins:`"$deployed`""
+    Write-Host "Not launching. Steam Launch Options alternative:  -plugins:`"$greens;$deployed`""
     exit 0
 }
 
 Write-Host "Launching: $gameExe"
 # Quote the argument: a path with spaces is otherwise split by the OS argument parser.
 # Launching the exe directly is fine: the game asks Steam to relaunch it and -plugins: survives.
-Start-Process $gameExe -WorkingDirectory $gameDir -ArgumentList "`"-plugins:$deployed`""
+Start-Process $gameExe -WorkingDirectory $gameDir -ArgumentList "`"-plugins:$greens;$deployed`""

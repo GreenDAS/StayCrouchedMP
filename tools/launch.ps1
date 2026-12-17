@@ -4,6 +4,9 @@
 $ErrorActionPreference = "Stop"
 $plugin = Join-Path $PSScriptRoot "StayCrouchedMP.dll"
 if (-not (Test-Path $plugin)) { throw "StayCrouchedMP.dll not found next to this script." }
+# greensutil, the shared helper plugin, must load FIRST.
+$greens = Join-Path $PSScriptRoot "GreensUtil.dll"
+if (-not (Test-Path $greens)) { throw "GreensUtil.dll not found next to this script; it ships in the same zip." }
 $minVersion = [version]"0.0"
 $builtFor = Join-Path $PSScriptRoot "built-for.txt"
 if (Test-Path $builtFor) { [void][version]::TryParse((Get-Content $builtFor -Raw).Trim(), [ref]$minVersion) }
@@ -22,7 +25,7 @@ if ($version -and $version -lt $minVersion) {
 
 $gameExe = Join-Path $gameDir "SpaceEngineers2.exe"
 Write-Host "Game:   $gameExe ($version)"
-Write-Host "Plugin: $plugin"
+Write-Host "Plugins: $greens; $plugin"
 Write-Host "Log:    $env:APPDATA\SpaceEngineers2\StayCrouchedMP\"
 # Launching the exe directly is fine: the game asks Steam to relaunch it and -plugins: survives.
-Start-Process $gameExe -WorkingDirectory $gameDir -ArgumentList "`"-plugins:$plugin`""
+Start-Process $gameExe -WorkingDirectory $gameDir -ArgumentList "`"-plugins:$greens;$plugin`""

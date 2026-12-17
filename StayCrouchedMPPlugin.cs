@@ -10,28 +10,42 @@ namespace StayCrouchedMP;
 /// <summary>
 /// SE2 prototype: StayCrouchedMP.
 ///
-/// TODO: one paragraph on what the player experiences and how the prototype does it.
+/// If your character is crouched when it walks off a ledge or slides off a slope, it lands crouched
+/// instead of standing up. Client-only: it watches this player's own character (Game\LocalCrouchWatcher)
+/// and, after a landing, sends the same crouch toggle the crouch key sends. Works in single player,
+/// as host and as a guest; the host needs no plugin.
+///
+/// Built on greensutil (GreensUtil.dll, the shared helper plugin, FIRST in the -plugins: line):
+///   - greensutil's Player finds this player's character (Game\LocalPlayerFinder);
+///   - greensutil's PluginLog is the log (SE2Core\Log.cs forwards to it);
+///   - greensutil keeps the current game sessions (Greens.Client).
 ///
 /// Layout (keeps game updates cheap - see the skill's "Surviving game updates"):
 ///   Game\      the ONLY code that touches the game: feature declarations + hooks (Game\Hooks.cs)
 ///              and reads/writes of game state. A game update means fixing this folder.
-///   *.cs       the prototype's own logic, on plain data. No Keen.* namespaces except math.
-///   SE2Core\   shared core, vendored from the skill (log, sessions, features, compat). Don't edit.
+///   *.cs       the prototype's own logic (GreensGate: waiting for greensutil). No Keen.* namespaces.
+///   SE2Core\   shared core, vendored from the skill (features, compat; Log.cs is patched).
 ///
-/// Load: SpaceEngineers2.exe "-plugins:C:\path\to\StayCrouchedMP.dll"
-/// Log:  %APPDATA%\SpaceEngineers2\StayCrouchedMP\StayCrouchedMP*.log
+/// Load: SpaceEngineers2.exe "-plugins:C:\path\to\GreensUtil.dll;C:\path\to\StayCrouchedMP.dll"
+/// Log:  %APPDATA%\SpaceEngineers2\StayCrouchedMP\StayCrouchedMP.log
 ///
 /// How it starts up:
 ///   1. The constructor only opens the log and starts a 1-second timer (nothing else is safe yet).
 ///   2. Each timer tick runs Pump() on a thread-pool thread. Pump waits until the game engine
-///      exists, then installs the Harmony patches once (Feature.InstallAll).
-///   3. From then on, every second Pump queues one Tick onto the engine thread, which refreshes
-///      the known game sessions and lets the plugin's features do their periodic work.
+///      exists, then until greensutil is ready (GreensGate: up to 5 failed checks, then OFF), then
+///      installs the Harmony patches once (Feature.InstallAll).
+///   3. From then on, every second Pump queues one Tick onto the engine thread, which lets the
+///      plugin's feature do its periodic work.
 /// </summary>
 public class StayCrouchedMPPlugin : IPlugin, IDisposable
 {
+    /// <summary>The plugin's name: its log file and folder are named after it.</summary>
+    internal const string Name = "StayCrouchedMP";
+
     // Fires Pump() once a second on a background (thread-pool) thread.
-    private readonly Timer _timer;
+    private readonly Timer? _timer;
+    // Waits for greensutil before anything is installed.
+    private readonly GreensGate _greens = new();
     // True once the Harmony patches have been installed (done only once per run).
     private bool _installed;
     // 1 while a Tick is waiting on the engine thread's queue, so we never queue a second one.
@@ -43,21 +57,29 @@ public class StayCrouchedMPPlugin : IPlugin, IDisposable
     {
         // Keep the constructor tiny. The game relaunches itself once at startup, so this runs in
         // a bootstrapper process too, long before the engine or Avalonia exist. Never patch,
-        // bind ports or touch game/Avalonia types here.
-        Log.Init("StayCrouchedMP");
-        Log.Write("Plugin loaded.");
-        // First Pump after 2 seconds, then every second.
-        _timer = new Timer(_ => Pump(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1));
+        // bind ports or touch game/Avalonia types here. The game doesn't catch exceptions thrown
+        // here (it would crash), so catch everything.
+        try
+        {
+            Log.Init(Name);
+            Log.Write("Plugin loaded.");
+            // First Pump after 2 seconds (greensutil's first is at 1 s), then every second.
+            _timer = new Timer(_ => Pump(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1));
+        }
+        catch (Exception ex)
+        {
+            try { Log.Write($"Start-up failed: {ex}"); } catch { }
+        }
     }
 
-    /// <summary>Runs once a second on a timer thread. Installs the patches when the engine is up,
-    /// then hands a Tick to the engine thread.</summary>
+    /// <summary>Runs once a second on a timer thread. Installs the patches when the engine is up and
+    /// greensutil is ready, then hands a Tick to the engine thread.</summary>
     private void Pump()
     {
         try
         {
-            // Only the process that brings up the engine gets past this check.
-            if (!_disposed && VRageCore.HasValue)
+            // Only the process that brings up the engine gets past the first check.
+            if (!_disposed && VRageCore.HasValue && _greens.Check())
             {
                 if (!_installed)
                 {
@@ -79,11 +101,10 @@ public class StayCrouchedMPPlugin : IPlugin, IDisposable
                         Interlocked.Exchange(ref _tickQueued, 0);
                         if (_disposed)
                             return;
-                        // Find the current client/server sessions (they change when a world loads or unloads).
-                        try { Sessions.Refresh(); }
-                        catch (Exception ex) { Log.Write($"Session refresh failed: {ex.Message}"); }
-                        // The plugin's own once-a-second work (see Game\Hooks.cs).
-                        global::StayCrouchedMP.Game.Hooks.Tick();
+                        // The plugin's own once-a-second work (see Game\Hooks.cs). greensutil keeps
+                        // the game sessions current itself, so there is no Sessions.Refresh here.
+                        try { global::StayCrouchedMP.Game.Hooks.Tick(); }
+                        catch (Exception ex) { Log.Write($"Tick failed: {ex.GetType().Name}: {ex.Message}"); }
                     });
                 }
             }
@@ -93,15 +114,16 @@ public class StayCrouchedMPPlugin : IPlugin, IDisposable
             // Never let an exception escape a timer thread: it would take the whole game down.
             Log.Write($"Pump error: {ex.Message}");
         }
-        // Write any buffered log lines to disk.
+        // Write any buffered log lines to disk (greensutil does this too; doing it here as well keeps
+        // the log current even if greensutil isn't running).
         Log.Flush();
     }
 
-    /// <summary>Called by the game on shutdown: stop the timer and close the log.</summary>
+    /// <summary>Called by the game on shutdown: stop the timer and write what's left of the log.</summary>
     public void Dispose()
     {
         _disposed = true;
-        _timer.Dispose();
+        _timer?.Dispose();
         Log.Close();
     }
 }
