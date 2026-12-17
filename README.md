@@ -11,7 +11,7 @@ save you care about first.
 
 ## Download and install (no building needed)
 
-**Needs greensutil:** this plugin requires `GreensUtil.dll` ([greensutil](https://github.com/GreenDAS/GreensUtil), GreenDAS's shared helper plugin). A copy is in the zip. It must be **first** in `-plugins:`.
+**Needs greensutil:** this plugin requires `GreensUtil.dll` (greensutil, GreenDAS's shared helper plugin). GreensUtil is a **separate plugin and is not in this zip**: download it from **[GreensUtil releases](https://github.com/GreenDAS/GreensUtil/releases/latest)** and put `GreensUtil.dll` **first** in `-plugins:`, ahead of this plugin.
 
 **This build is untested in game.**
 
@@ -23,8 +23,9 @@ button if you want it (see [Build it yourself](#build-it-yourself)).
 
 1. Download **[StayCrouchedMP.zip](https://github.com/GreenDAS/StayCrouchedMP/releases/latest/download/StayCrouchedMP.zip)**. It holds only the plugin, no source code.
    (It's also on this repo's [Releases](https://github.com/GreenDAS/StayCrouchedMP/releases) page, on the right.)
-2. Unzip it anywhere. Keep `StayCrouchedMP.dll`, `GreensUtil.dll` and `0Harmony.dll` together in
-   the same folder; the plugin needs Harmony next to it.
+2. Unzip it anywhere. Keep `StayCrouchedMP.dll` and `0Harmony.dll` together in the same folder;
+   the plugin needs Harmony next to it. Download greensutil separately from
+   [GreensUtil releases](https://github.com/GreenDAS/GreensUtil/releases/latest) (once, for all GreenDAS plugins).
 3. In your Steam library, right-click the Space Engineers 2 playtest, choose **Properties**, and in
    **Launch Options** add the full paths to greensutil and the plugin, **greensutil first**:
    `-plugins:"C:\full\path\to\GreensUtil.dll;C:\full\path\to\StayCrouchedMP.dll"`
@@ -49,7 +50,8 @@ needs nothing, and players without it are not affected.
 ## greensutil
 
 `GreensUtil.dll` is greensutil, the shared helper plugin all GreenDAS plugins build on (players,
-grids, logs). It must come first in the `-plugins:` line. If it's missing, Stay Crouched does
+grids, logs). It is a separate plugin, not in this zip: get it from
+[GreensUtil releases](https://github.com/GreenDAS/GreensUtil/releases/latest). It must come first in the `-plugins:` line. If it's missing, Stay Crouched does
 nothing and its log says "Put GreensUtil.dll first in the -plugins: line".
 
 ## Keys
@@ -82,7 +84,7 @@ You only need this if you want to change the code: the plugin zip above already 
 
 1. Install the Space Engineers 2 multiplayer playtest from Steam. The build uses the game's DLLs
    from your own install; none are included in this repo.
-2. Build greensutil first: get the greensutil source (GreenDAS) into
+2. Build greensutil first: get the greensutil source ([GreenDAS/GreensUtil](https://github.com/GreenDAS/GreensUtil)) into
    a `GreensUtil` folder next to this one and run its `deploy.cmd` (or pass
    `-p:GreensUtilDll="path\to\GreensUtil.dll"` to the build below).
 3. Install the [.NET SDK](https://dotnet.microsoft.com/download), version 9 or newer
